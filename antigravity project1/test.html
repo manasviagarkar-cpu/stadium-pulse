@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html>
+<head><title>Stadium Pulse - Automated Test</title>
+<script type="importmap">
+{
+    "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.162.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.162.0/examples/jsm/"
+    }
+}
+</script>
+<style>
+body { font-family: 'Segoe UI', sans-serif; background: #0a0a1f; color: #e8eaf6; padding: 24px; }
+h1 { color: #00f0ff; }
+.test { padding: 8px 0; border-bottom: 1px solid #1a1a3a; }
+.pass { color: #00ff88; } .fail { color: #ff4444; } .info { color: #ffaa00; }
+pre { background: #0f0f2a; padding: 12px; border-radius: 8px; overflow-x: auto; font-size: 13px; }
+</style>
+</head>
+<body>
+<h1>🏟️ The Stadium Pulse — Automated Test Suite</h1>
+<div id="results"></div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.162.0/build/three.module.js';
+
+const results = document.getElementById('results');
+let passed = 0, failed = 0;
+
+function log(msg, cls = 'info') {
+    const d = document.createElement('div');
+    d.className = 'test ' + cls;
+    d.textContent = msg;
+    results.appendChild(d);
+    if (cls === 'pass') passed++;
+    if (cls === 'fail') failed++;
+}
+
+function assert(condition, label) {
+    if (condition) log(`✅ PASS: ${label}`, 'pass');
+    else { log(`❌ FAIL: ${label}`, 'fail'); }
+}
+
+// ===== Test 1: Module Imports =====
+log('── Module Import Tests ──');
+try {
+    const { Stadium3D } = await import('./js/stadium3d.js');
+    assert(typeof Stadium3D === 'function', 'Stadium3D class exports correctly');
+} catch (e) { log(`❌ FAIL: Stadium3D import — ${e.message}`, 'fail'); }
+
+try {
+    const { Pathfinder } = await import('./js/pathfinder.js');
+    assert(typeof Pathfinder === 'function', 'Pathfinder class exports correctly');
+} catch (e) { log(`❌ FAIL: Pathfinder import — ${e.message}`, 'fail'); }
+
+try {
+    const { Heatmap } = await import('./js/heatmap.js');
+    assert(typeof Heatmap === 'function', 'Heatmap class exports correctly');
+} catch (e) { log(`❌ FAIL: Heatmap import — ${e.message}`, 'fail'); }
+
+try {
+    const { UI } = await import('./js/ui.js');
+    assert(typeof UI === 'function', 'UI class exports correctly');
+} catch (e) { log(`❌ FAIL: UI import — ${e.message}`, 'fail'); }
+
+try {
+    const { CoordinatorService } = await import('./js/firebase-integration.js');
+    assert(typeof CoordinatorService === 'function', 'CoordinatorService class exports correctly');
+} catch (e) { log(`❌ FAIL: CoordinatorService import — ${e.message}`, 'fail'); }
+
+try {
+    const { OfflineCache, registerSW } = await import('./js/offline.js');
+    assert(typeof OfflineCache === 'function', 'OfflineCache class exports correctly');
+    assert(typeof registerSW === 'function', 'registerSW function exports correctly');
+} catch (e) { log(`❌ FAIL: OfflineCache import — ${e.message}`, 'fail'); }
+
+// ===== Test 2: Three.js Scene =====
+log('── Three.js 3D Engine Tests ──');
+try {
+    const { Stadium3D } = await import('./js/stadium3d.js');
+    const canvas = document.createElement('canvas');
+    canvas.width = 400; canvas.height = 300;
+    document.body.appendChild(canvas);
+    const stadium = new Stadium3D(canvas);
+
+    assert(stadium.scene instanceof THREE.Scene, 'Three.js Scene created');
+    assert(stadium.camera instanceof THREE.PerspectiveCamera, 'Camera created');
+    assert(stadium.renderer instanceof THREE.WebGLRenderer, 'Renderer created');
+    assert(stadium.seatMap.size > 0, `Seat map pre-computed (${stadium.seatMap.size} seats)`);
+    assert(stadium.userDot !== null, 'User Blue Dot created');
+    assert(stadium.userDot.visible === false, 'User Dot hidden initially');
+    assert(stadium.sectionMeshes.length > 0, `Stadium bowl has ${stadium.sectionMeshes.length} section meshes`);
+    assert(stadium.particles !== null, 'Ambient particles created');
+
+    // Test click-to-position
+    const testPos = new THREE.Vector3(20, 1, 15);
+    stadium.setUserPosition(testPos);
+    assert(stadium.userDot.visible === true, 'User Dot visible after setUserPosition');
+    assert(stadium.userPosition.x === 20, 'User position X set correctly');
+
+    // Test seat lookup
+    const seat = stadium.getSeatPosition(5, 'C', 18);
+    assert(seat instanceof THREE.Vector3, 'Seat position lookup returns Vector3');
+    assert(seat.x !== 0 || seat.z !== 0, `Seat 5-C-18 at (${seat.x.toFixed(1)}, ${seat.y.toFixed(1)}, ${seat.z.toFixed(1)})`);
+
+    // Test coordinator marker
+    const marker = stadium.addCoordinatorMarker('test', new THREE.Vector3(30, 1, 20), 'Test');
+    assert(marker instanceof THREE.Group, 'Coordinator marker is a Group');
+    assert(stadium.coordinatorMarkers.length === 1, 'Coordinator marker added to array');
+
+    canvas.remove();
+} catch (e) { log(`❌ FAIL: Stadium3D — ${e.message}`, 'fail'); console.error(e); }
+
+// ===== Test 3: Pathfinder =====
+log('── Pathfinder (Anti-Gravity Path) Tests ──');
+try {
+    const { Pathfinder } = await import('./js/pathfinder.js');
+    const scene = new THREE.Scene();
+    const pf = new Pathfinder(scene);
+
+    assert(pf.pathGroup instanceof THREE.Group, 'Path group created');
+    assert(pf.guideOrb !== null, 'Guide orb created');
+
+    const start = new THREE.Vector3(0, 1, 0);
+    const end = new THREE.Vector3(50, 5, 30);
+    pf.generatePath(start, end);
+
+    assert(pf.currentCurve !== null, 'Bézier curve generated');
+    assert(pf.material !== null, 'Shader material created');
+    assert(pf.pathGroup.children.length > 0, `Path has ${pf.pathGroup.children.length} child objects (tube + glow + lights)`);
+    assert(pf.guideOrb.visible === true, 'Guide orb visible after path generation');
+
+    // Test curve point
+    const midPt = pf.currentCurve.getPoint(0.5);
+    assert(midPt instanceof THREE.Vector3, 'Curve getPoint returns Vector3');
+    assert(midPt.y > 1, `Path floats above ground (midpoint Y = ${midPt.y.toFixed(1)})`);
+
+    // Test update
+    pf.update(1.0);
+    assert(pf.material.uniforms.uTime.value === 1.0, 'Shader time uniform updates');
+
+    // Test clear
+    pf.clearPath();
+    assert(pf.pathGroup.children.length === 0, 'Path cleared successfully');
+    assert(pf.currentCurve === null, 'Curve nulled after clear');
+} catch (e) { log(`❌ FAIL: Pathfinder — ${e.message}`, 'fail'); console.error(e); }
+
+// ===== Test 4: Heatmap =====
+log('── Heatmap (Crowd Density) Tests ──');
+try {
+    const { Heatmap } = await import('./js/heatmap.js');
+    const scene = new THREE.Scene();
+    const hm = new Heatmap(scene);
+
+    assert(hm.group instanceof THREE.Group, 'Heatmap group created');
+    assert(hm.zones.length === 8, `8 heatmap zones created (got ${hm.zones.length})`);
+    assert(hm.group.visible === false, 'Heatmap hidden by default');
+
+    hm.toggle();
+    assert(hm.group.visible === true, 'Heatmap visible after toggle');
+
+    hm.toggle();
+    assert(hm.group.visible === false, 'Heatmap hidden after second toggle');
+
+    hm.show();
+    hm.update(1.0);
+    const levels = hm.getLevels();
+    assert(levels.length === 8, `getLevels returns 8 zones`);
+    assert(typeof levels[0].level === 'number', 'Zone level is a number');
+    assert(levels[0].label.length > 0, `Zone has label: "${levels[0].label}"`);
+} catch (e) { log(`❌ FAIL: Heatmap — ${e.message}`, 'fail'); console.error(e); }
+
+// ===== Test 5: Coordinator Service =====
+log('── Coordinator Service (Simulated Firebase) Tests ──');
+try {
+    const { CoordinatorService } = await import('./js/firebase-integration.js');
+    const cs = new CoordinatorService();
+
+    const staff = cs.getStaff();
+    assert(staff.length === 5, `5 staff members (got ${staff.length})`);
+    assert(staff[0].name.length > 0, `First staff: ${staff[0].name}`);
+
+    const availableStaff = staff.find(s => s.available);
+    if (availableStaff) {
+        const result = cs.summon(availableStaff.id);
+        assert(result !== null, `Summon returned ETA: ${result?.eta}s for ${result?.name}`);
+        assert(typeof result.eta === 'number', 'Summon ETA is a number');
+    }
+
+    const crowd = cs.getCrowdLevels();
+    assert(Object.keys(crowd).length === 8, '8 crowd level zones returned');
+    assert(typeof crowd['food-E'] === 'number', 'Crowd level is a number');
+} catch (e) { log(`❌ FAIL: CoordinatorService — ${e.message}`, 'fail'); console.error(e); }
+
+// ===== Test 6: Offline Cache =====
+log('── Offline Cache (IndexedDB) Tests ──');
+try {
+    const { OfflineCache } = await import('./js/offline.js');
+    const cache = new OfflineCache();
+
+    assert(typeof cache.isOnline === 'boolean', `Network status: ${cache.isOnline ? 'Online' : 'Offline'}`);
+    
+    await cache.saveSetting('testKey', 'testValue');
+    const val = await cache.getSetting('testKey');
+    assert(val === 'testValue', 'IndexedDB read/write works');
+
+    await cache.cacheCrowdLevels({ 'food-E': 0.7, 'washroom-N': 0.3 });
+    const crowd = await cache.getCachedCrowd();
+    assert(crowd.length >= 2, `Cached ${crowd.length} crowd entries`);
+} catch (e) { log(`❌ FAIL: OfflineCache — ${e.message}`, 'fail'); console.error(e); }
+
+// ===== Test 7: Service Worker =====
+log('── Service Worker Tests ──');
+try {
+    const regs = await navigator.serviceWorker.getRegistrations();
+    const swReg = regs.find(r => r.active?.scriptURL.includes('sw.js'));
+    assert(swReg !== undefined, 'Service Worker registered and active');
+} catch (e) { log(`❌ FAIL: Service Worker — ${e.message}`, 'fail'); }
+
+// ===== Summary =====
+log('');
+const summary = document.createElement('pre');
+summary.innerHTML = `\n══════════════════════════════════════\n  TEST SUMMARY:  ${passed} passed  /  ${failed} failed\n══════════════════════════════════════\n`;
+summary.style.color = failed === 0 ? '#00ff88' : '#ff4444';
+summary.style.fontSize = '16px';
+results.appendChild(summary);
+</script>
+</body>
+</html>

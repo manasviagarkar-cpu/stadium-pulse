@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>The Stadium Pulse — Anti-Gravity Navigator</title>
+    <meta name="description" content="Navigate any stadium in 3D with anti-gravity path ribbons, glassmorphism UI, real-time crowd heatmaps, and floating coordinator beacons.">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="styles/main.css">
+    <script type="importmap">
+    {
+        "imports": {
+            "three": "https://cdn.jsdelivr.net/npm/three@0.162.0/build/three.module.js",
+            "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.162.0/examples/jsm/"
+        }
+    }
+    </script>
+</head>
+<body>
+    <!-- Loading Screen -->
+    <div id="loading-screen">
+        <div class="loader-content">
+            <div class="loader-ring"><div class="ring-inner"></div></div>
+            <h1 class="loader-title">THE STADIUM PULSE</h1>
+            <p class="loader-subtitle">Initializing Anti-Gravity Navigation…</p>
+            <div class="loader-bar"><div class="loader-bar-fill"></div></div>
+        </div>
+    </div>
+
+    <!-- Three.js Canvas -->
+    <canvas id="stadium-canvas"></canvas>
+
+    <!-- HUD Top Bar -->
+    <header id="hud-top" class="glass-panel">
+        <div class="hud-left">
+            <span class="brand-icon">◉</span>
+            <span class="brand-name">THE STADIUM PULSE</span>
+        </div>
+        <div class="hud-center">
+            <div id="breadcrumb" class="breadcrumb hidden">
+                <span class="crumb" id="crumb-gate">—</span>
+                <span class="crumb-sep">›</span>
+                <span class="crumb" id="crumb-section">—</span>
+                <span class="crumb-sep">›</span>
+                <span class="crumb" id="crumb-row">—</span>
+                <span class="crumb-sep">›</span>
+                <span class="crumb active" id="crumb-seat">—</span>
+            </div>
+        </div>
+        <div class="hud-right">
+            <button id="btn-heatmap" class="hud-btn" title="Toggle Crowd Heatmap">
+                <span class="btn-icon">🌡️</span><span class="btn-label">Heatmap</span>
+            </button>
+            <button id="btn-ticket" class="hud-btn primary" title="Enter Ticket">
+                <span class="btn-icon">🎫</span><span class="btn-label">Ticket</span>
+            </button>
+            <button id="btn-coordinator" class="hud-btn" title="Coordinators">
+                <span class="btn-icon">👤</span><span class="btn-label">Staff</span>
+            </button>
+            <div id="network-status" class="status-indicator online">
+                <span class="status-dot"></span>
+                <span class="status-text">Online</span>
+            </div>
+        </div>
+    </header>
+
+    <!-- Bottom HUD -->
+    <footer id="hud-bottom">
+        <button id="btn-zone-drawer" class="hud-btn glass-panel" title="Zone Amenities">
+            <span class="btn-icon">📍</span><span class="btn-label">Zones &amp; Amenities</span>
+        </button>
+        <div id="position-info" class="glass-panel hidden">
+            <span class="position-label">📌 Position</span>
+            <span id="position-coords" class="position-value">Not Set</span>
+        </div>
+    </footer>
+
+    <!-- Ticket Validation Modal -->
+    <div id="ticket-modal" class="modal-overlay hidden">
+        <div class="modal-card glass-panel zero-g-enter">
+            <button class="modal-close" id="ticket-modal-close">✕</button>
+            <div class="modal-header">
+                <div class="modal-icon-ring">🎫</div>
+                <h2>ENTER THE STADIUM</h2>
+                <p class="modal-subtitle">Validate your ticket to begin anti-gravity navigation</p>
+            </div>
+            <div class="modal-body">
+                <div class="input-group">
+                    <label for="ticket-input">TICKET ID</label>
+                    <div class="input-wrapper">
+                        <input type="text" id="ticket-input" placeholder="e.g. TKT-2024-A5-R3-018" autocomplete="off" spellcheck="false">
+                        <div class="input-glow"></div>
+                    </div>
+                    <p class="input-hint">Try: TKT-2024-A5-R3-018 · TKT-2024-B2-RE-005 · TKT-2024-C8-RJ-022</p>
+                </div>
+                <button id="btn-validate" class="action-btn primary">
+                    <span class="btn-text">VALIDATE TICKET</span>
+                    <span class="btn-loader hidden"></span>
+                </button>
+            </div>
+            <div id="ticket-result" class="ticket-result hidden">
+                <div class="result-header"><span class="result-status">✓ VALIDATED</span></div>
+                <div class="result-grid">
+                    <div class="result-item"><span class="result-label">GATE</span><span class="result-value" id="result-gate">—</span></div>
+                    <div class="result-item"><span class="result-label">SECTION</span><span class="result-value" id="result-section">—</span></div>
+                    <div class="result-item"><span class="result-label">ROW</span><span class="result-value" id="result-row">—</span></div>
+                    <div class="result-item"><span class="result-label">SEAT</span><span class="result-value" id="result-seat">—</span></div>
+                </div>
+                <button id="btn-navigate" class="action-btn accent">
+                    <span class="btn-text">🚀 GENERATE ANTI-GRAVITY PATH</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Zone Drawer -->
+    <div id="zone-drawer" class="drawer hidden">
+        <div class="drawer-handle" id="drawer-handle"><div class="handle-bar"></div></div>
+        <div class="drawer-content glass-panel">
+            <h3 class="drawer-title">ZONE AMENITIES</h3>
+            <div class="amenities-grid" id="amenities-grid"></div>
+        </div>
+    </div>
+
+    <!-- Coordinator Sidebar -->
+    <aside id="coordinator-sidebar" class="sidebar glass-panel hidden">
+        <div class="sidebar-header">
+            <h3>COORDINATORS</h3>
+            <button class="sidebar-close" id="sidebar-close">✕</button>
+        </div>
+        <div class="sidebar-body">
+            <p class="sidebar-hint">Summon nearby staff for assistance</p>
+            <div id="coordinator-list" class="coordinator-list"></div>
+        </div>
+    </aside>
+
+    <!-- Notification Container -->
+    <div id="notification-container"></div>
+
+    <!-- Instruction Tooltip -->
+    <div id="instruction-tip" class="glass-panel instruction-tip">
+        💡 Click anywhere on the stadium to set your position
+    </div>
+
+    <script type="module" src="js/app.js"></script>
+</body>
+</html>
